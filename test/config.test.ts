@@ -10,6 +10,12 @@ import { dirname, join, relative } from 'node:path'
 import { createLimiter, findAllProjects, loadProjectGraph } from '../src/config'
 import { normalize } from '../src/path'
 
+// A previous file in this worker may have loaded config with the real readdir.
+// Re-evaluate it after the mock below is registered.
+vi.hoisted(() => {
+  vi.resetModules()
+})
+
 const readdirTracker = vi.hoisted(() => ({
   active: 0,
   maxActive: 0,
