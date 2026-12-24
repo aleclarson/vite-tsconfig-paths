@@ -111,7 +111,7 @@ export function createTsconfigResolvers({
 
   const addProject = (project: Project, data?: Directory) => {
     const tsconfigFile = project.tsconfigFile
-    const dir = path.normalize(path.dirname(tsconfigFile))
+    const dir = path.realpath(path.dirname(tsconfigFile))
     data ??= directoryCache.get(dir)
 
     // Sanity check
@@ -247,7 +247,7 @@ export function createTsconfigResolvers({
   ): AsyncIterable<Resolver> {
     await initializing
 
-    let dir = path.normalize(importer)
+    let dir = path.realpath(importer)
     const { root } = path.parse(dir)
     while (dir !== (dir = path.dirname(dir)) && dir !== root) {
       let data = directoryCache.get(dir)
@@ -292,7 +292,8 @@ export function createTsconfigResolvers({
       watcher.add(tsconfigFile)
     }
     watcher.on('all', (event, file) => {
-      const normalizedFile = path.normalize(file)
+      const normalizedFile =
+        event === 'unlink' ? path.normalize(file) : path.realpath(file)
       if (
         !normalizedFile.endsWith('.json') ||
         !path.isAbsolute(normalizedFile)
@@ -307,8 +308,10 @@ export function createTsconfigResolvers({
           ).catch(console.error)
         }
       } else if (event === 'change' || event === 'unlink') {
+        // After unlink only the parent directory can still be resolved.
+        const dir = path.dirname(normalizedFile)
         invalidateConfigFile(
-          path.dirname(normalizedFile),
+          event === 'unlink' ? path.realpath(dir) : dir,
           path.basename(normalizedFile),
           event
         )
@@ -324,9 +327,11 @@ export function createTsconfigResolvers({
       if (!data) {
         return
       }
-      const file = path.join(dir, name as NormalizedPath)
+      // The cache key already identifies the directory, even if the
+      // project was originally loaded through a different symlink.
       const index = data.projects.findIndex(
-        (project) => project.tsconfigFile === file
+        (project) =>
+          path.basename(path.normalize(project.tsconfigFile)) === name
       )
       if (index !== -1) {
         const project = data.projects[index]
