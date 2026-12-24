@@ -272,6 +272,48 @@ test.each(['eager', 'lazy'] as const)(
   }
 )
 
+test('keeps the last graph and recovers after a watcher rebuild fails', async () => {
+  const root = createProject({}, {})
+  const importer = join(root, 'src/index.ts')
+  const config = join(root, 'tsconfig.json')
+  const error = new Error('skip failed')
+  const logger = { error: vi.fn(), hasErrorLogged: () => false }
+  let fail = false
+  const resolvers = createTsconfigResolvers({
+    projectRoot: root,
+    workspaceRoot: root,
+    logger,
+    skip() {
+      if (fail) throw error
+      return false
+    },
+  })
+  const watcher = createWatcher()
+  resolvers.reset()
+  resolvers.watch(watcher as any)
+  await expectResolution(resolvers, importer, join(root, 'src/value.ts'))
+
+  write(root, 'next/value.ts', 'export const value = true')
+  write(
+    root,
+    'tsconfig.json',
+    JSON.stringify({ compilerOptions: { paths: { '@/*': ['./next/*'] } } })
+  )
+  fail = true
+  watcher.emit('all', 'change', config)
+  // A watcher rebuild can fail when no lookup is awaiting it.
+  await vi.waitFor(() => expect(logger.error).toHaveBeenCalledOnce())
+  expect(logger.error).toHaveBeenCalledWith(
+    expect.stringContaining(error.message),
+    { error }
+  )
+  await expectResolution(resolvers, importer, join(root, 'src/value.ts'))
+
+  fail = false
+  watcher.emit('all', 'change', config)
+  await expectResolution(resolvers, importer, join(root, 'next/value.ts'))
+})
+
 test('coalesces burst events and publishes only the latest graph', async () => {
   const root = createProject({}, {})
   write(root, 'first/value.ts', 'export const value = true')

@@ -232,8 +232,17 @@ export function createTsconfigResolvers({
     while (completedGeneration < requestedGeneration) {
       const generation = requestedGeneration
       const store = createStore()
-      await loadEagerProjects(store)
-      activeStore = store
+      try {
+        await loadEagerProjects(store)
+        activeStore = store
+      } catch (cause) {
+        // Keep the last working graph and process any newer watcher events.
+        const error = cause instanceof Error ? cause : new Error(String(cause))
+        logger.error(
+          `[tsconfig-paths] Failed to rebuild resolvers: ${error.message}`,
+          { error }
+        )
+      }
       completedGeneration = generation
     }
   }
