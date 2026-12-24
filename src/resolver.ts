@@ -292,7 +292,8 @@ export function createTsconfigResolvers({
       watcher.add(tsconfigFile)
     }
     watcher.on('all', (event, file) => {
-      const normalizedFile = path.realpath(file)
+      const normalizedFile =
+        event === 'unlink' ? path.normalize(file) : path.realpath(file)
       if (
         !normalizedFile.endsWith('.json') ||
         !path.isAbsolute(normalizedFile)
@@ -307,8 +308,10 @@ export function createTsconfigResolvers({
           ).catch(console.error)
         }
       } else if (event === 'change' || event === 'unlink') {
+        // After unlink only the parent directory can still be resolved.
+        const dir = path.dirname(normalizedFile)
         invalidateConfigFile(
-          path.dirname(normalizedFile),
+          event === 'unlink' ? path.realpath(dir) : dir,
           path.basename(normalizedFile),
           event
         )
@@ -324,9 +327,11 @@ export function createTsconfigResolvers({
       if (!data) {
         return
       }
-      const file = path.join(dir, name as NormalizedPath)
+      // The cache key already identifies the directory, even if the
+      // project was originally loaded through a different symlink.
       const index = data.projects.findIndex(
-        (project) => project.tsconfigFile === file
+        (project) =>
+          path.basename(path.normalize(project.tsconfigFile)) === name
       )
       if (index !== -1) {
         const project = data.projects[index]
