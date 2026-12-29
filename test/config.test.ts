@@ -127,6 +127,12 @@ describe('findAllProjects', () => {
   })
 
   test('limits concurrent directory reads', async () => {
+    // With `isolate: false`, `../src/config` may already be imported
+    // before the `node:fs/promises` mock, so it uses unmocked `readdir`.
+    vi.resetModules()
+    const { findAllProjects: isolatedFindAllProjects } =
+      await import('../src/config')
+
     const root = mkdtempSync(join(tmpdir(), 'vite-tsconfig-paths-limit-'))
     for (let index = 0; index < 64; index++) {
       mkdirSync(join(root, String(index)))
@@ -140,7 +146,11 @@ describe('findAllProjects', () => {
       release = resolve
     })
 
-    const projects = findAllProjects(root, ['tsconfig.json'], () => false)
+    const projects = isolatedFindAllProjects(
+      root,
+      ['tsconfig.json'],
+      () => false
+    )
 
     try {
       await vi.waitFor(() =>
